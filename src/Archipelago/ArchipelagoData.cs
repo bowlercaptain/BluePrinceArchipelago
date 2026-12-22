@@ -174,7 +174,7 @@ public class ArchipelagoLocationManager(ArchipelagoSession session) : IArchipela
     /// <inheritdoc/>
     public long GetLocationIdFromName(string locationName)
     {
-        return _locationsHelper.GetLocationIdFromName(BLUE_PRINCE_GAME, locationName);
+        return _locationsHelper.GetLocationIdFromName(BLUE_PRINCE_GAME, NameTranslations.Location(locationName));
     }
 
     private List<long> GetLocationIdsFromNames(List<string> locationNames)
@@ -194,7 +194,7 @@ public class ArchipelagoLocationManager(ArchipelagoSession session) : IArchipela
         {
             Logging.LogError($"Location ID not found in APworld: '{id}'");
         }
-        return name;
+        return NameTranslations.OriginalLocation(name);
     }
 
     private ICollection<string> GetLocationNamesFromLocationIds(ICollection<long> locationIds)

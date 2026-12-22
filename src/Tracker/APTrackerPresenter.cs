@@ -2,6 +2,7 @@ using System.Text;
 using BluePrinceArchipelago.Utils;
 using System.Collections.Generic;
 using System;
+using System.Linq;
 
 namespace BluePrinceArchipelago.Tracker
 {

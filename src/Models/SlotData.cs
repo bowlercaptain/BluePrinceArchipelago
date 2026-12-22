@@ -68,6 +68,12 @@ namespace BluePrinceArchipelago.Models
         [JsonProperty("start_inventory")]
         public Dictionary<string, int> StartInventory { get; set; }
 
+        [JsonProperty("item_name_translations")]
+        public Dictionary<string, string> ItemNameTranslations { get; set; }
+
+        [JsonProperty("location_name_translations")]
+        public Dictionary<string, string> LocationNameTranslations { get; set; }
+
         //[JsonProperty("world_version")]
         //public string WorldVersion { get; set; }
 

@@ -163,8 +163,9 @@ namespace BluePrinceArchipelago.Items
         /// <param name="giveItem">Whether the item should be given to the player. Set to false when just rebuilding states.</param>
         public static void OnItemCheckReceived(ItemInfo itemInfo, bool giveItem = true)
         {
-            Logging.Log(itemInfo.ItemName);
-            ArchipelagoItem archipelagoItem = GetItem(itemInfo.ItemName);
+            string itemName = NameTranslations.Item(itemInfo.ItemName);
+            Logging.Log(itemName);
+            ArchipelagoItem archipelagoItem = GetItem(itemName);
             archipelagoItem.IsUnlocked = true;
             if (archipelagoItem.IsPermanent())
             {

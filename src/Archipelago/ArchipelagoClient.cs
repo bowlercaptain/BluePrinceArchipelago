@@ -99,6 +99,7 @@ public class ArchipelagoClient
         {
             // Get the slot data
             SlotData slotData = session.DataStorage.GetSlotData<SlotData>();
+            NameTranslations.Load(slotData);
             LocationManager = new(session);
             //if (new Version(slotData.WorldVersion).CompareTo(MinWorldVersion) < 0) {
             //    ArchipelagoConsole.LogMessage($"World Version {slotData.WorldVersion} is lower than the minimum world version of {MinWorldVersion}");
@@ -217,9 +218,9 @@ public class ArchipelagoClient
                 // If the item was a starting item
                 if (item.LocationName == "Server")
                 {
-                    Logging.LogWarning($"Attempting to receive Item: {item.ItemName}");
+                    Logging.LogWarning($"Attempting to receive Item: {NameTranslations.Item(item.ItemName)}");
                     // Checks if the item recieved is a room.
-                    if (ModRoomManager.GetRoomByName(item.ItemName) != null)
+                    if (ModRoomManager.GetRoomByName(NameTranslations.Item(item.ItemName)) != null)
                     {
                         // If rooms haven't been initialized, add it to the item queue
                         if (!ModInstance.HasInitializedRooms)
@@ -264,11 +265,11 @@ public class ArchipelagoClient
             {
                 session.Items.DequeueItem();
                 // Handle any items that have not been received formally.
-                if (Received.RemoveFirst(item.ItemName) == -1 && !item.ItemName.Contains(" Permanent ")) {
+                if (Received.RemoveFirst(NameTranslations.Item(item.ItemName)) == -1 && !NameTranslations.Item(item.ItemName).Contains(" Permanent ")) {
                     if (item.LocationName == "Server")
                     {
                         // Checks if the item recieved is a room.
-                        if (ModRoomManager.GetRoomByName(item.ItemName) != null)
+                        if (ModRoomManager.GetRoomByName(NameTranslations.Item(item.ItemName)) != null)
                         {
                             // If rooms haven't been initialized, add it to the item queue
                             if (!ModInstance.HasInitializedRooms)
@@ -295,7 +296,7 @@ public class ArchipelagoClient
                     }
                     else
                     {
-                        Logging.LogWarning($"Requeueing {item.ItemName}");
+                        Logging.LogWarning($"Requeueing {NameTranslations.Item(item.ItemName)}");
                         ModInstance.QueueManager.AddItemToQueue(item);
                     }
                 } 
@@ -404,7 +405,7 @@ public class ArchipelagoClient
         }
         foreach (ItemInfo item in session.Items.AllItemsReceived)
         {
-            if (ModRoomManager.GetRoomByName(item.ItemName) != null)
+            if (ModRoomManager.GetRoomByName(NameTranslations.Item(item.ItemName)) != null)
             {
                 continue;
             }
@@ -419,7 +420,7 @@ public class ArchipelagoClient
 
     private static bool HasItemAlreadyBeenReceived(ItemInfo item)
     {
-        return ServerData.ReceivedItems.Contains(item.ItemName);
+        return ServerData.ReceivedItems.Contains(NameTranslations.Item(item.ItemName));
     }
 
     /// <summary>
@@ -466,7 +467,7 @@ public class ArchipelagoClient
         if (helper.Index <= ServerData.Index) return;
 
         ServerData.Index++;
-        Logging.Log($"Attempting to recieve item: {receivedItem.ItemName}", "Items");
+        Logging.Log($"Attempting to recieve item: {NameTranslations.Item(receivedItem.ItemName)}", "Items");
         ModInstance.QueueManager.AddItemToQueue(receivedItem);
         
     }
@@ -591,16 +592,16 @@ public class ArchipelagoQueueManager {
         {
             return false;
         }
-        ArchipelagoClient.ServerData.ReceivedItems.Add(item.ItemName);
+        ArchipelagoClient.ServerData.ReceivedItems.Add(NameTranslations.Item(item.ItemName));
         // Checks if the item recieved is a Room
-        if (ModRoomManager.IsRoomItem(item.ItemName))
+        if (ModRoomManager.IsRoomItem(NameTranslations.Item(item.ItemName)))
         {
             ReceiveRoom(item);
             return true;
         }
-        if (!ArchipelagoItemManager.IsValidItemName(item.ItemName))
+        if (!ArchipelagoItemManager.IsValidItemName(NameTranslations.Item(item.ItemName)))
         {
-            Logging.LogError($"Error receiving item {item.ItemName}: Item does not exist or is not currently handled by the mod.");
+            Logging.LogError($"Error receiving item {NameTranslations.Item(item.ItemName)}: Item does not exist or is not currently handled by the mod.");
             return false;
         }
         if (ModInstance.IsInRun)
@@ -621,8 +622,8 @@ public class ArchipelagoQueueManager {
     {
         if (ModInstance.IsInRun)
         {
-            ArchipelagoClient.ServerData.ReceivedItems.Add(item.ItemName);
-            PermanentUnlock unlock = ArchipelagoItemManager.GetPermanentUnlock(item.ItemName);
+            ArchipelagoClient.ServerData.ReceivedItems.Add(NameTranslations.Item(item.ItemName));
+            PermanentUnlock unlock = ArchipelagoItemManager.GetPermanentUnlock(NameTranslations.Item(item.ItemName));
             if (unlock != null)
             {
                 unlock.AddToWorld();
@@ -634,9 +635,9 @@ public class ArchipelagoQueueManager {
         {
             return false;
         }
-        ArchipelagoClient.ServerData.ReceivedItems.Add(item.ItemName);
+        ArchipelagoClient.ServerData.ReceivedItems.Add(NameTranslations.Item(item.ItemName));
         // Checks if the item recieved is a Room (includes special mappings like classroom variants)
-        if (ModRoomManager.IsRoomItem(item.ItemName))
+        if (ModRoomManager.IsRoomItem(NameTranslations.Item(item.ItemName)))
         {
             ReceiveRoom(item);
             return true;
@@ -676,11 +677,11 @@ public class ArchipelagoQueueManager {
     /// <param name="item">The archipelago ItemInfo of the room that is being received.</param>
     public void ReceiveRoom(ItemInfo item) {
         // Try to find the room, using mapping for special cases
-        ModRoom room = ModRoomManager.GetRoomByName(item.ItemName);
+        ModRoom room = ModRoomManager.GetRoomByName(NameTranslations.Item(item.ItemName));
 
         if (room == null)
         {
-            Logging.LogWarning($"ReceiveRoom: Could not find room '{item.ItemName}'");
+            Logging.LogWarning($"ReceiveRoom: Could not find room '{NameTranslations.Item(item.ItemName)}'");
             return;
         }
 
@@ -755,7 +756,7 @@ public class ItemQueue(string name) {
     /// </summary>
     /// <param name="item">The item to find.</param>
     public void RemoveItemFromQueue(ItemInfo item) {
-        int index = IndexOf(item.ItemName);
+        int index = IndexOf(NameTranslations.Item(item.ItemName));
         if (index != -1) {
             _Queue.RemoveAt(index);
         }
@@ -767,7 +768,7 @@ public class ItemQueue(string name) {
     /// <returns>The index of the item to find. -1 if not found.</returns>
     private int IndexOf(string itemName) {
         for (int i = 0; i < _Queue.Count; i++) {
-            if (_Queue[i].ItemName == itemName) {
+            if (NameTranslations.Item(_Queue[i].ItemName) == itemName) {
                 return i;
             }
         }

@@ -318,16 +318,7 @@ public class DeathLinkHandler
     /// </summary>
     private string GetDeathLinkSendMsg()
     {
-        string currentRoom = CurrentRoom();
-        
-        if (string.IsNullOrWhiteSpace(currentRoom)) return $"[DeathLink] {slotName} ended the day.";
-
-        if (DeathLinkMessages.DeathLinkMsgDict.ContainsKey(currentRoom)){
-            string[] messages = DeathLinkMessages.DeathLinkMsgDict[currentRoom];
-            return string.Format("[DeathLink] " + messages[System.Random.Shared.Next(messages.Length)], slotName, GetAdditionalDeathLinkMsgArg());
-        }
-
-        return $"[DeathLink] {slotName} ended the day in {currentRoom}";
+        return $"[DeathLink] {slotName} ended the day.";
     }
 
     /// <summary>

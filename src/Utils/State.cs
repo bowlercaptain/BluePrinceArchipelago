@@ -302,7 +302,11 @@ namespace BluePrinceArchipelago.Utils
                 {
                     try
                     {
-                        ArchipelagoClient.LocationManager.InitialiseFromSave(JsonConvert.DeserializeObject<List<long>>(jsonData));
+                        var saved = JsonConvert.DeserializeObject<List<long>>(jsonData);
+                        if (ArchipelagoClient.LocationManager != null)
+                            ArchipelagoClient.LocationManager.InitialiseFromSave(saved);
+                        else
+                            ArchipelagoLocationManager.RestoreOfflineLocations(saved);
                     }
                     catch (Exception ex)
                     {
@@ -439,6 +443,8 @@ namespace BluePrinceArchipelago.Utils
         ///     Resets most of the State Data to it's defaults.
         /// </summary>
         public static void Reset() {
+            ArchipelagoLocationManager.ClearOfflineLocations();
+            Plugin.ArchipelagoClient?.ResetPendingGoal();
             // Received Items
             using (var writer = new StreamWriter(RecievedItemsPath, false))
             {

@@ -24,11 +24,9 @@ namespace BluePrinceArchipelago.Tracker
 		{
 			_id = ArchipelagoClient.LocationManager.GetLocationIdFromName(locationName);
 			_isInPlay = ArchipelagoClient.LocationManager.IsLocationInPlay(_id);
-            if (_displayName == "")
-			{
-				_displayName = locationName.ToTitleCase();
-			}
-			_displayName = displayName.ToTitleCase();
+            string original = string.IsNullOrEmpty(displayName) ? locationName : displayName;
+			string translated = NameTranslations.Display(original, locationName);
+            _displayName = translated == original ? original.ToTitleCase() : translated;
         }
 
 		/// <summary>

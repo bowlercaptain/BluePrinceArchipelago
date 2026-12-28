@@ -135,6 +135,9 @@ Since Blue Prince is a custom world you will need to follow those additional ins
 **Before you install this mod, I highly reccomend backing up your save file MtHollyBlueprint.es3 from your ~\AppData\LocalLow\Dogubomb\BLUE PRINCE\storage folder. Copy it somewhere safe.**
 Blue Prince Archipelago does not touch the save file process in any way, but I can't guarantee that it won't. Use this mod at your own discresion.
 
+If the Archipelago connection drops, completed location checks are queued locally and retried when you reconnect to the same run. The in-game console warns when the connection is lost. Use **New Run Data Reset** or `/ResetData` only when starting a different multiworld.
+The in-game Directory also uses the public names from the spoiler-free APWorld when showing available checks.
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ### Mod Install Options

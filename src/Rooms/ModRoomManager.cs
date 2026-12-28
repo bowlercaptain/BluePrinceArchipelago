@@ -624,24 +624,34 @@ namespace BluePrinceArchipelago.Rooms
                     room.RoomPoolCount++;
                 }
 
-                // Update the RoomRecords to simulate the room as having been drafted once. This makes it so the directory properly displays the unlocked room pool.
-                if (!room.AddedToDirectory)
-                {
-                    Il2CppSystem.Collections.Hashtable RoomRecords = GameObject.Find("Global Persitent Manager").GetHashTableProxy("RoomRecords").hashTable;
-                    if (RoomRecords.ContainsKey(room.Name))
-                    {
-                        int value = RoomRecords[room.Name].Unbox<int>();
-                        if (value == 0)
-                        {
-                            RoomRecords[room.Name] = 1;
-                        }
-                        room.AddedToDirectory = true;
-                    }
-                }
                 Logging.Log($"Archipelago: Unlocked room '{room.Name}'");
                 return true;
             }
             return false;
+        }
+
+        public static void RegisterRoomInDirectory(ModRoom room)
+        {
+            if (room == null || ModInstance.GlobalPersistentManager == null) return;
+
+            if (FoundFloorplans.Contains(room.Name))
+            {
+                string flag = room.Name.ToTitleCase() + " Added";
+                var global = ModInstance.GlobalPersistentManager.FindBoolVariable(flag);
+                if (global == null && ModInstance.GlobalManager != null)
+                    global = ModInstance.GlobalManager.FindBoolVariable(flag);
+                if (global != null) global.Value = true;
+            }
+
+            var proxy = ModInstance.GlobalPersistentManager.gameObject.GetHashTableProxy("RoomRecords");
+            if (proxy == null) return;
+            var records = proxy.hashTable;
+            if (records == null) return;
+            bool exists = records.ContainsKey(room.Name);
+            var value = exists ? records[room.Name] : null;
+            if (RoomDirectoryState.NeedsRecord(exists, value == null ? null : value.Unbox<int>()))
+                records[room.Name] = 1;
+            room.AddedToDirectory = true;
         }
 
         /// <summary>

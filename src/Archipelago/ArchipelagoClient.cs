@@ -1,6 +1,7 @@
 ﻿using Archipelago.MultiClient.Net;
 using Archipelago.MultiClient.Net.BounceFeatures.DeathLink;
 using Archipelago.MultiClient.Net.Enums;
+using Archipelago.MultiClient.Net.Exceptions;
 using Archipelago.MultiClient.Net.Helpers;
 using Archipelago.MultiClient.Net.Models;
 using Archipelago.MultiClient.Net.Packets;
@@ -35,6 +36,8 @@ public class ArchipelagoClient
     public static ArchipelagoLocationManager LocationManager;
     public DeathLinkHandler DeathLinkHandler { get; set; }
     private ArchipelagoSession session;
+    private bool _goalPending;
+    private static bool _disconnectWarningShown;
 
     public ArchipelagoClient()
     {
@@ -99,7 +102,7 @@ public class ArchipelagoClient
         {
             // Get the slot data
             SlotData slotData = session.DataStorage.GetSlotData<SlotData>();
-            NameTranslations.Load(slotData);
+            NameTranslations.Load(slotData?.ItemNameTranslations, slotData?.LocationNameTranslations);
             LocationManager = new(session);
             //if (new Version(slotData.WorldVersion).CompareTo(MinWorldVersion) < 0) {
             //    ArchipelagoConsole.LogMessage($"World Version {slotData.WorldVersion} is lower than the minimum world version of {MinWorldVersion}");
@@ -114,6 +117,7 @@ public class ArchipelagoClient
                 if (ServerData.Seed == session.RoomState.Seed) {
                     Reconnected = true;
                 }
+                LocationManager.Initialize();
                 HandleConnectResult(loginResult);
                 _AttemptingConnection = false;
             }
@@ -182,12 +186,15 @@ public class ArchipelagoClient
                 ArchipelagoOptions.LoadFromSlotData(ServerData.Options);
                 // Initialize DeathLinkHandler.
                 DeathLinkHandler = new(session.CreateDeathLinkService(), ServerData.SlotName);
-                LocationManager.CompleteOfflineLocations();
                 ArchipelagoConsole.LogMessage($"Successfully connected to {ServerData.Uri} as {ServerData.SlotName}!");
             }
             session.Items.ItemReceived += OnItemReceived;
 
             Authenticated = true;
+            Disconnected = false;
+            _disconnectWarningShown = false;
+            LocationManager.CompleteOfflineLocations();
+            if (_goalPending) GoalCompleted();
             // Receives any Queued Items
             DequeueItems();
             // Update the locally stored data to match the current state.
@@ -428,11 +435,7 @@ public class ArchipelagoClient
     /// </summary>
     private void RebuildCheckedLocations()
     {
-        if (ArchipelagoClient.Authenticated)
-        {
-            // Update the session with any local locations that weren't yet sent due to a disconnection.
-            LocationManager.CompleteOfflineLocations();
-        }
+        LocationManager?.CompleteOfflineLocations();
     }
 
     /// <summary>
@@ -442,7 +445,8 @@ public class ArchipelagoClient
     {
         Reconnected = false;
         Logging.LogDebug("disconnecting from server...");
-        session?.Socket.DisconnectAsync();
+        if (session != null && session.Socket.Connected)
+            session.Socket.DisconnectAsync();
         session = null;
         Authenticated = false;
     }
@@ -453,7 +457,19 @@ public class ArchipelagoClient
     /// <param name="message"></param>
     public void SendMessage(string message)
     {
-        session.Socket.SendPacketAsync(new SayPacket { Text = message });
+        if (!Authenticated || session == null || !session.Socket.Connected)
+        {
+            ArchipelagoConsole.LogMessage("Archipelago disconnected. Reconnect before sending chat messages.");
+            return;
+        }
+        try
+        {
+            session.Socket.SendPacketAsync(new SayPacket { Text = message });
+        }
+        catch (ArchipelagoSocketClosedException)
+        {
+            NotifyDisconnected();
+        }
     }
 
     /// <summary>
@@ -479,6 +495,11 @@ public class ArchipelagoClient
     /// <param name="message">message received from the server</param>
     private void OnSessionErrorReceived(Exception e, string message)
     {
+        if (e is ArchipelagoSocketClosedException)
+        {
+            NotifyDisconnected();
+            return;
+        }
         Logging.LogError(e);
         ArchipelagoConsole.LogMessage(message);
     }
@@ -490,8 +511,18 @@ public class ArchipelagoClient
     private void OnSessionSocketClosed(string reason)
     {
         Disconnected = true;
-        Logging.LogError($"Connection to Archipelago lost: {reason}");
+        Logging.LogWarning($"Connection to Archipelago lost: {reason}");
+        NotifyDisconnected();
         Disconnect();
+    }
+
+    internal static void NotifyDisconnected()
+    {
+        if (_disconnectWarningShown) return;
+        _disconnectWarningShown = true;
+        const string message = "Archipelago disconnected. Location checks will be queued and sent when you reconnect.";
+        Logging.LogWarning(message);
+        ArchipelagoConsole.LogMessage(message);
     }
 
     /// <summary>
@@ -508,7 +539,22 @@ public class ArchipelagoClient
     /// </summary>
     public void GoalCompleted()
     {
-        session.SetGoalAchieved();
+        _goalPending = true;
+        if (!Authenticated || session == null || !session.Socket.Connected) return;
+        try
+        {
+            session.SetGoalAchieved();
+            _goalPending = false;
+        }
+        catch (ArchipelagoSocketClosedException)
+        {
+            ArchipelagoConsole.LogMessage("Archipelago disconnected. Goal completion will be sent when you reconnect.");
+        }
+    }
+
+    public void ResetPendingGoal()
+    {
+        _goalPending = false;
     }
 }
 
@@ -687,20 +733,6 @@ public class ArchipelagoQueueManager {
 
         room.IsUnlocked = true;
 
-        // Update the RoomRecords to simulate the room as having been drafted once. This makes it so the directory properly displays the unlocked room pool.
-        if (!room.AddedToDirectory)
-        {
-            Il2CppSystem.Collections.Hashtable RoomRecords = GameObject.Find("Global Persitent Manager").GetHashTableProxy("RoomRecords").hashTable;
-            if (RoomRecords.ContainsKey(room.Name))
-            {
-                int value = RoomRecords[room.Name].Unbox<int>();
-                if (value == 0)
-                {
-                    RoomRecords[room.Name] = 1;
-                }
-                room.AddedToDirectory = true;
-            }
-        }
         room.RoomPoolCount++;
         // Update the pools immediately if we're in a run
         room.Handler?.OnRoomUnlocked(room);

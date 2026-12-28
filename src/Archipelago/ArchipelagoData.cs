@@ -1,10 +1,12 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Archipelago.MultiClient.Net;
 using Archipelago.MultiClient.Net.Helpers;
 using Archipelago.MultiClient.Net.Models;
 using Archipelago.MultiClient.Net.Exceptions;
+using Archipelago.MultiClient.Net.Packets;
 using BluePrinceArchipelago.Items;
 using BluePrinceArchipelago.Models;
 using BluePrinceArchipelago.Utils;
@@ -157,7 +159,56 @@ public class ArchipelagoLocationManager(ArchipelagoSession session) : IArchipela
     private readonly ILocationCheckHelper _locationsHelper = session.Locations;
     private readonly Dictionary<long, List<PermanentUnlock>> _registeredUnlocks = [];
     private readonly Dictionary<long, ScoutedItemInfo> _scoutedItems = [];
-    private readonly List<long> _offlineCompletedLocations = [];
+    private static readonly PendingLocationChecks _offlineCompletedLocations = new();
+    private readonly HashSet<long> _confirmed = [];
+    private bool _sending;
+
+    public void Initialize()
+    {
+        var known = GetAllLocationsChecked().Concat(GetAllMissingLocations()).ToHashSet();
+        _offlineCompletedLocations.Confirm(_offlineCompletedLocations.Snapshot().Where(id => !known.Contains(id)));
+        ConfirmLocations(GetAllLocationsChecked());
+        session.Socket.PacketReceived += OnPacketReceived;
+    }
+
+    private void OnPacketReceived(ArchipelagoPacketBase packet)
+    {
+        if (packet is ConnectedPacket connected)
+            ConfirmLocations(connected.LocationsChecked);
+        else if (packet is RoomUpdatePacket update && update.CheckedLocations != null)
+            ConfirmLocations(update.CheckedLocations);
+    }
+
+    private void ConfirmLocations(IEnumerable<long> ids)
+    {
+        if (ids == null) return;
+        long[] confirmed = ids.ToArray();
+        if (confirmed.Length == 0) return;
+        lock (_confirmed)
+            _confirmed.UnionWith(confirmed);
+        if (_offlineCompletedLocations.Confirm(confirmed))
+            SaveLocations();
+    }
+
+    public static void RestoreOfflineLocations(IEnumerable<long> ids)
+    {
+        if (ids != null) _offlineCompletedLocations.Restore(ids);
+    }
+
+    public static void ClearOfflineLocations()
+    {
+        _offlineCompletedLocations.Clear();
+    }
+
+    private static void WarnOffline()
+    {
+        ArchipelagoClient.NotifyDisconnected();
+    }
+
+    private bool IsConfirmed(long id)
+    {
+        lock (_confirmed) return _confirmed.Contains(id);
+    }
 
     //Base methods
 
@@ -328,6 +379,7 @@ public class ArchipelagoLocationManager(ArchipelagoSession session) : IArchipela
         if (locationName == "First Draft - Bomb Shelter")
         {
             CheckLocation("First Draft - Shelter");
+            return;
         }
         long locationId = GetLocationIdFromName(locationName);
         CheckLocation(locationId);
@@ -335,45 +387,55 @@ public class ArchipelagoLocationManager(ArchipelagoSession session) : IArchipela
 
     private void CheckLocation(long locationId)
     {
-        if (!GetAllMissingLocations().Contains(locationId))
+        if (IsConfirmed(locationId))
+            return;
+        if (!GetAllMissingLocations().Contains(locationId) && !GetAllLocationsChecked().Contains(locationId))
         {
             Logging.Log($"Unable to send location for {GetLocationNameFromId(locationId)}. Location has already been sent or is not being used for this seed.", "Locations");
             return;
         }
-        try
-        {
-            _locationsHelper.CompleteLocationChecks(locationId);
-            CompleteOfflineLocations();
-        }
-        catch (ArchipelagoSocketClosedException)
-        {
-            _offlineCompletedLocations.Add(locationId);
-        }
+        _offlineCompletedLocations.Add(locationId);
         SaveLocations();
+        CompleteOfflineLocations();
         CheckForCompletedDependencies(locationId);
     }
 
     public void SaveLocations()
     {
-        List<long> allCheckedLocations = GetAllLocationsChecked().ToList<long>();
-        allCheckedLocations.AddRange(_offlineCompletedLocations);
-        State.UpdateLocations(allCheckedLocations);
+        State.UpdateLocations(GetAllLocationsChecked().Concat(_offlineCompletedLocations.Snapshot()).Distinct().ToList());
     }
 
     public void CompleteOfflineLocations()
     {
-        if (_offlineCompletedLocations.Count == 0)
+        if (_sending) return;
+        long[] pending = _offlineCompletedLocations.Snapshot();
+        if (pending.Length == 0) return;
+        if (!session.Socket.Connected)
         {
+            WarnOffline();
             return;
         }
+        _sending = true;
         try
         {
-            _locationsHelper.CompleteLocationChecksAsync(_offlineCompletedLocations.ToArray());
-            _offlineCompletedLocations.Clear();
+            _locationsHelper.CompleteLocationChecksAsync(pending).ContinueWith(task =>
+            {
+                _sending = false;
+                if (task.IsFaulted)
+                {
+                    if (task.Exception.Flatten().InnerExceptions.All(error => error is ArchipelagoSocketClosedException))
+                        WarnOffline();
+                    else
+                        Logging.LogError(task.Exception.GetBaseException());
+                }
+                else if (_offlineCompletedLocations.Snapshot().Except(pending).Any() && session.Socket.Connected)
+                    CompleteOfflineLocations();
+            }, TaskContinuationOptions.ExecuteSynchronously);
         }
         catch (ArchipelagoSocketClosedException)
         {
-            Logging.LogWarning("Failed to mark locations completed offline as completed.");
+            _sending = false;
+            WarnOffline();
         }
     }
 
@@ -387,11 +449,7 @@ public class ArchipelagoLocationManager(ArchipelagoSession session) : IArchipela
     /// <inheritdoc/>
     public bool IsLocationChecked(long locationId)
     {
-        if (GetAllLocationsChecked().Contains(locationId))
-        {
-            return true;
-        }
-        return _offlineCompletedLocations.Contains(locationId);
+        return _offlineCompletedLocations.Contains(locationId) || GetAllLocationsChecked().Contains(locationId);
     }
 
     private bool IsLocationMissing(long locationId)
@@ -423,21 +481,14 @@ public class ArchipelagoLocationManager(ArchipelagoSession session) : IArchipela
     /// <inheritdoc/>
     public void InitialiseFromSave(IList<long> saved)
     {
-        ICollection<long> allCheckedLocations = GetAllLocationsChecked();
-        for (int i = 0; i < saved.Count; i++)
-        {
-            if (allCheckedLocations.Contains(saved[i]))
-            {
-                continue;
-            }
-            CheckLocation(saved[i]);
-        }
+        RestoreOfflineLocations(saved);
+        CompleteOfflineLocations();
     }
 
     /// <inheritdoc/>
     public List<string> GetCheckedLocations()
     {
-        return GetLocationNamesFromLocationIds(GetAllLocationsChecked()).ToList();
+        return GetLocationNamesFromLocationIds(GetAllLocationsChecked().Concat(_offlineCompletedLocations.Snapshot()).Distinct().ToList()).ToList();
     }
 
     /// <inheritdoc/>

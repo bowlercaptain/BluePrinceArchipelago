@@ -11,6 +11,9 @@ src/BluePrinceArchipelago.csproj.user
 bin/*
 *.csproj.user
 Directory.Build.props
+!test/Directory.Build.props
+test/bin/
+test/obj/
 BluePrinceArchipelago/BluePrinceArchipelago.csproj.lscache
 tasks.json
 .vscode/*

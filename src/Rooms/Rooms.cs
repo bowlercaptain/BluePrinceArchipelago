@@ -103,6 +103,7 @@ namespace BluePrinceArchipelago.Rooms
                 // Update the FSM bool variable to control pool removal
                 _IsUnlocked = value;
                 Handler?.OnRoomUnlocked(this);
+                if (value) ModRoomManager.RegisterRoomInDirectory(this);
             }
         }
 

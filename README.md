@@ -138,6 +138,8 @@ Blue Prince Archipelago does not touch the save file process in any way, but I c
 If the Archipelago connection drops, completed location checks are queued locally and retried when you reconnect to the same run. The in-game console warns when the connection is lost. Use **New Run Data Reset** or `/ResetData` only when starting a different multiworld.
 The in-game Directory also uses the public names from the spoiler-free APWorld when showing available checks.
 
+For an existing Windows BepInEx install, download and double-click `Update-BluePrince.cmd` from the [spoiler-free releases](https://github.com/bowlercaptain/Archipelago/releases). It finds the game folder or asks you to select it, backs up your save, and replaces only the mod DLLs. Close Blue Prince first; keep `SessionData/` when updating the same multiworld.
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ### Mod Install Options
